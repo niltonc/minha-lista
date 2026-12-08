@@ -1,0 +1,61 @@
+# Esquema do Minha Lista.
+# Valores em dinheiro são guardados em centavos (Int) para as somas não perderem precisão.
+
+# Uma lista de presentes. Pertence a quem a criou (ownerUid = UID do Firebase Auth).
+type GiftList @table(name: "gift_lists") {
+  id: UUID! @default(expr: "uuidV4()")
+  ownerUid: String! @default(expr: "auth.uid") @index
+  # Parte final do link público: /l/<slug>
+  slug: String! @unique
+  title: String!
+  eventType: String!
+  eventDate: Date
+  location: String! @default(value: "")
+  description: String! @default(value: "")
+  theme: String! @default(value: "framboesa")
+  rsvpEnabled: Boolean! @default(value: true)
+  # Modo surpresa: o painel esconde quem deu cada presente até o dono revelar.
+  surprise: Boolean! @default(value: false)
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+# Um presente da lista.
+type Gift @table(name: "gifts") {
+  id: UUID! @default(expr: "uuidV4()")
+  list: GiftList!
+  name: String!
+  emoji: String!
+  # 0 quando o presente não tem valor definido.
+  priceCents: Int! @default(value: 0)
+  # dinheiro | vaquinha | loja | livre
+  mode: String!
+  storeUrl: String
+  imageUrl: String
+  note: String
+  position: Int! @default(value: 0)
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+# Um convidado dando (ou ajudando a dar) um presente.
+type Contribution @table(name: "contributions") {
+  id: UUID! @default(expr: "uuidV4()")
+  gift: Gift!
+  guestName: String!
+  message: String! @default(value: "")
+  # 0 para presentes comprados fora (loja ou livre).
+  amountCents: Int! @default(value: 0)
+  # pix | cartao | loja | livre
+  method: String!
+  createdAt: Timestamp! @default(expr: "request.time")
+}
+
+# Resposta de um convidado à confirmação de presença.
+type Rsvp @table(name: "rsvps") {
+  id: UUID! @default(expr: "uuidV4()")
+  list: GiftList!
+  name: String!
+  attending: Boolean!
+  companions: Int! @default(value: 0)
+  message: String! @default(value: "")
+  createdAt: Timestamp! @default(expr: "request.time")
+}

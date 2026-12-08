@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
+import { ErrorNote } from '../components/Feedback'
 import { ThemePicker } from '../components/ThemePicker'
 import { EVENT_TYPES, TEMPLATES, eventTypeById } from '../lib/data'
-import { actions } from '../lib/store'
+import { actions, useAction } from '../lib/db'
 import type { ThemeKey } from '../lib/types'
 
 export default function CreateList() {
@@ -20,27 +21,30 @@ export default function CreateList() {
   const [theme, setTheme] = useState<ThemeKey>('framboesa')
   const [withTemplate, setWithTemplate] = useState(true)
   const [error, setError] = useState('')
+  const saving = useAction()
 
   const type = eventTypeById(eventType)
   const suggestions = TEMPLATES[type.template].length
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
     if (!title.trim()) {
       setError('Dê um nome à lista para os convidados reconhecerem.')
       document.getElementById('list-title')?.focus()
       return
     }
-    const list = actions.createList({
-      title: title.trim(),
-      eventType,
-      date,
-      location: location.trim(),
-      description: description.trim(),
-      theme,
-      withTemplate,
-    })
-    navigate(`/painel/${list.id}`)
+    const list = await saving.run(() =>
+      actions.createList({
+        title: title.trim(),
+        eventType,
+        date,
+        location: location.trim(),
+        description: description.trim(),
+        theme,
+        withTemplate,
+      }),
+    )
+    if (list) navigate(`/painel/${list.id}`)
   }
 
   return (
@@ -136,9 +140,11 @@ export default function CreateList() {
             </span>
           </label>
 
+          <ErrorNote message={saving.error} />
+
           <div className="form__actions form__actions--start">
-            <button type="submit" className="btn btn--primary btn--large">
-              Criar lista
+            <button type="submit" className="btn btn--primary btn--large" disabled={saving.pending}>
+              {saving.pending ? 'Criando a lista…' : 'Criar lista'}
             </button>
           </div>
         </form>

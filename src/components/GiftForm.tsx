@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react'
+import { ErrorNote } from './Feedback'
 import { GIFT_EMOJIS, MODES } from '../lib/data'
 import { parsePrice, priceToInput } from '../lib/format'
 import { fetchLinkPreview, isHttpUrl, type LinkPreview } from '../lib/linkPreview'
-import type { GiftInput } from '../lib/store'
+import type { GiftInput } from '../lib/db'
 import type { Gift, GiftMode } from '../lib/types'
 
 interface Props {
   initial?: Gift
   onSubmit: (gift: GiftInput) => void
   onCancel: () => void
+  /** Gravação em andamento: trava o botão de salvar. */
+  busy?: boolean
+  error?: string | null
 }
 
 type AutoFill =
@@ -24,7 +28,7 @@ function joinList(items: string[]): string {
   return `${items.slice(0, -1).join(', ')} e ${items[items.length - 1]}`
 }
 
-export function GiftForm({ initial, onSubmit, onCancel }: Props) {
+export function GiftForm({ initial, onSubmit, onCancel, busy = false, error = null }: Props) {
   const [link, setLink] = useState(initial?.storeUrl ?? '')
   const [name, setName] = useState(initial?.name ?? '')
   const [emoji, setEmoji] = useState(initial?.emoji ?? '🎁')
@@ -144,7 +148,7 @@ export function GiftForm({ initial, onSubmit, onCancel }: Props) {
       emoji,
       mode,
       price: parsed,
-      storeUrl: mode === 'loja' ? link.trim() : undefined,
+      storeUrl: link.trim() || undefined,
       imageUrl: imageUrl.trim() || undefined,
       note: note.trim() || undefined,
     })
@@ -172,7 +176,7 @@ export function GiftForm({ initial, onSubmit, onCancel }: Props) {
         {errors.link && <p className="field__error">{errors.link}</p>}
         <p id="gift-url-status" className={`field__status field__status--${auto.status}`} aria-live="polite">
           {auto.status === 'idle' &&
-            'Cole o link e preenchemos nome, foto e valor. Os convidados só veem o link em “Comprar na loja”.'}
+            'Cole o link e preenchemos nome, foto e valor. Os convidados veem o link em “Comprar na loja” e em “Presente livre”.'}
           {auto.status === 'loading' && (
             <>
               <span className="spinner" aria-hidden="true" /> Buscando os dados do produto…
@@ -314,12 +318,14 @@ export function GiftForm({ initial, onSubmit, onCancel }: Props) {
         />
       </div>
 
+      <ErrorNote message={error} />
+
       <div className="form__actions">
         <button type="button" className="btn btn--ghost" onClick={onCancel}>
           Cancelar
         </button>
-        <button type="submit" className="btn btn--primary">
-          {initial ? 'Salvar presente' : 'Adicionar presente'}
+        <button type="submit" className="btn btn--primary" disabled={busy}>
+          {busy ? 'Salvando…' : initial ? 'Salvar presente' : 'Adicionar presente'}
         </button>
       </div>
     </form>

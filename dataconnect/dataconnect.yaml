@@ -1,0 +1,13 @@
+specVersion: "v1"
+# Se o serviço já existe no console com outro nome, região ou instância,
+# troque os valores abaixo pelos que aparecem em `firebase dataconnect:services:list`.
+serviceId: "minha-lista"
+location: "southamerica-east1"
+schema:
+  source: "./schema"
+  datasource:
+    postgresql:
+      database: "minha-lista"
+      cloudSql:
+        instanceId: "minha-lista-sql"
+connectorDirs: ["./connector"]

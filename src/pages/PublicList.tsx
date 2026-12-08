@@ -1,15 +1,57 @@
 import { useMemo, useState, type CSSProperties, type FormEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
+import { ErrorNote, Loading } from '../components/Feedback'
 import { GiftThumb } from '../components/GiftThumb'
 import { Logo } from '../components/Logo'
 import { Modal } from '../components/Modal'
 import { eventTypeById, modeById, themeById } from '../lib/data'
 import { brl, countdownLabel, formatDate, parsePrice, priceToInput } from '../lib/format'
-import { actions, giftDone, giftRaised, giftRemaining, useLists } from '../lib/store'
-import type { Gift, GiftList } from '../lib/types'
+import { actions, fetchPublicList, useAction, useQuery } from '../lib/db'
+import { DEMO_SLUG, useDemoList } from '../lib/demo'
+import { giftDone, giftRaised, giftRemaining } from '../lib/gifts'
+import { useLegacyLists } from '../lib/legacy'
+import { isHttpUrl } from '../lib/linkPreview'
+import type { Contribution, Gift, GiftList, Rsvp } from '../lib/types'
 
 type Filter = 'todos' | 'disponiveis'
 type Sort = 'lista' | 'menor' | 'maior'
+
+type GiveInput = Pick<Contribution, 'guestName' | 'message' | 'amount' | 'method'>
+type RsvpInput = Pick<Rsvp, 'name' | 'attending' | 'companions' | 'message'>
+
+/** De onde vêm os dados da página: o banco ou a lista de exemplo em memória. */
+interface ListSource {
+  list: GiftList | null
+  loading: boolean
+  error: string | null
+  reload: () => void
+  give: (giftId: string, input: GiveInput) => Promise<void>
+  rsvp: (listId: string, input: RsvpInput) => Promise<void>
+}
+
+function useDbSource(slug: string): ListSource {
+  const query = useQuery(`public:${slug}`, () => fetchPublicList(slug))
+  return {
+    list: query.data ?? null,
+    loading: query.loading,
+    error: query.error,
+    reload: query.reload,
+    give: actions.addContribution,
+    rsvp: actions.addRsvp,
+  }
+}
+
+function useDemoSource(): ListSource {
+  const demo = useDemoList()
+  return {
+    list: demo.list,
+    loading: false,
+    error: null,
+    reload: () => {},
+    give: demo.addContribution,
+    rsvp: (_listId, input) => demo.addRsvp(input),
+  }
+}
 
 function GiftCard({ gift, onPick }: { gift: Gift; onPick: () => void }) {
   const mode = modeById(gift.mode)
@@ -59,7 +101,7 @@ function GiftCard({ gift, onPick }: { gift: Gift; onPick: () => void }) {
   )
 }
 
-function GiveFlow({ list, gift, onClose }: { list: GiftList; gift: Gift; onClose: () => void }) {
+function GiveFlow({ gift, onGive, onClose }: { gift: Gift; onGive: ListSource['give']; onClose: () => void }) {
   const remaining = giftRemaining(gift)
   const [name, setName] = useState('')
   const [message, setMessage] = useState('')
@@ -67,6 +109,10 @@ function GiveFlow({ list, gift, onClose }: { list: GiftList; gift: Gift; onClose
   const [method, setMethod] = useState<'pix' | 'cartao'>('pix')
   const [errors, setErrors] = useState<Record<string, string>>({})
   const [done, setDone] = useState<number | null>(null)
+  const saving = useAction()
+  // Só as modalidades em que o convidado compra por conta própria levam ao site.
+  const siteUrl =
+    (gift.mode === 'loja' || gift.mode === 'livre') && gift.storeUrl && isHttpUrl(gift.storeUrl) ? gift.storeUrl : ''
 
   const clearError = (key: string) =>
     setErrors((prev) => {
@@ -83,7 +129,7 @@ function GiveFlow({ list, gift, onClose }: { list: GiftList; gift: Gift; onClose
   const paid = gift.mode === 'dinheiro' || gift.mode === 'vaquinha'
   const quick = [50, 100, 200].filter((v) => v < remaining)
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
     const next: Record<string, string> = {}
     if (!name.trim()) next.name = 'Diga seu nome para o dono da lista saber quem presenteou.'
@@ -99,13 +145,16 @@ function GiveFlow({ list, gift, onClose }: { list: GiftList; gift: Gift; onClose
     setErrors(next)
     if (Object.keys(next).length) return
 
-    actions.addContribution(list.id, gift.id, {
-      guestName: name.trim(),
-      message: message.trim(),
-      amount: value,
-      method: paid ? method : gift.mode === 'loja' ? 'loja' : 'livre',
+    const ok = await saving.run(async () => {
+      await onGive(gift.id, {
+        guestName: name.trim(),
+        message: message.trim(),
+        amount: value,
+        method: paid ? method : gift.mode === 'loja' ? 'loja' : 'livre',
+      })
+      return true
     })
-    setDone(value)
+    if (ok) setDone(value)
   }
 
   if (done !== null) {
@@ -118,9 +167,16 @@ function GiveFlow({ list, gift, onClose }: { list: GiftList; gift: Gift; onClose
             ? `Sua contribuição de ${brl(done)} para “${gift.name}” foi registrada.`
             : `“${gift.name}” agora aparece como presenteado para os outros convidados.`}
         </p>
-        <button type="button" className="btn btn--primary" onClick={onClose}>
-          Voltar para a lista
-        </button>
+        <div className="give-done__actions">
+          {siteUrl && (
+            <a className="btn btn--primary" href={siteUrl} target="_blank" rel="noreferrer">
+              {gift.mode === 'loja' ? 'Abrir a loja' : 'Abrir o site'}
+            </a>
+          )}
+          <button type="button" className={`btn ${siteUrl ? 'btn--ghost' : 'btn--primary'}`} onClick={onClose}>
+            Voltar para a lista
+          </button>
+        </div>
       </div>
     )
   }
@@ -141,17 +197,26 @@ function GiveFlow({ list, gift, onClose }: { list: GiftList; gift: Gift; onClose
         </div>
       </div>
 
-      {gift.mode === 'loja' && gift.storeUrl && (
+      {gift.mode === 'loja' && siteUrl && (
         <div className="notice">
           <p>Compre na loja e depois volte aqui para avisar, assim ninguém repete o presente.</p>
-          <a className="btn btn--ghost btn--small" href={gift.storeUrl} target="_blank" rel="noreferrer">
+          <a className="btn btn--ghost btn--small" href={siteUrl} target="_blank" rel="noreferrer">
             Abrir a loja
           </a>
         </div>
       )}
       {gift.mode === 'livre' && (
         <div className="notice">
-          <p>Compre onde preferir. Ao confirmar, o presente fica reservado no seu nome.</p>
+          <p>
+            {siteUrl
+              ? 'Veja no site a sugestão de quem fez a lista, ou compre onde preferir. Ao confirmar, o presente fica reservado no seu nome.'
+              : 'Compre onde preferir. Ao confirmar, o presente fica reservado no seu nome.'}
+          </p>
+          {siteUrl && (
+            <a className="btn btn--ghost btn--small" href={siteUrl} target="_blank" rel="noreferrer">
+              Abrir o site
+            </a>
+          )}
         </div>
       )}
 
@@ -233,11 +298,14 @@ function GiveFlow({ list, gift, onClose }: { list: GiftList; gift: Gift; onClose
         </fieldset>
       )}
 
+      <ErrorNote message={saving.error} />
+
       <div className="form__actions">
         <button type="button" className="btn btn--ghost" onClick={onClose}>
           Cancelar
         </button>
-        <button type="submit" className="btn btn--primary">
+        <button type="submit" className="btn btn--primary" disabled={saving.pending}>
+          {saving.pending && 'Enviando… '}
           {gift.mode === 'dinheiro' && `Pagar ${brl(gift.price)}`}
           {gift.mode === 'vaquinha' && 'Contribuir'}
           {gift.mode === 'loja' && 'Já comprei este presente'}
@@ -248,27 +316,31 @@ function GiveFlow({ list, gift, onClose }: { list: GiftList; gift: Gift; onClose
   )
 }
 
-function RsvpForm({ list }: { list: GiftList }) {
+function RsvpForm({ list, onRsvp }: { list: GiftList; onRsvp: ListSource['rsvp'] }) {
   const [name, setName] = useState('')
   const [attending, setAttending] = useState(true)
   const [companions, setCompanions] = useState(0)
   const [message, setMessage] = useState('')
   const [error, setError] = useState('')
   const [sent, setSent] = useState<boolean | null>(null)
+  const saving = useAction()
 
-  function submit(e: FormEvent) {
+  async function submit(e: FormEvent) {
     e.preventDefault()
     if (!name.trim()) {
       setError('Diga seu nome para confirmarmos a resposta.')
       return
     }
-    actions.addRsvp(list.id, {
-      name: name.trim(),
-      attending,
-      companions: attending ? companions : 0,
-      message: message.trim(),
+    const ok = await saving.run(async () => {
+      await onRsvp(list.id, {
+        name: name.trim(),
+        attending,
+        companions: attending ? companions : 0,
+        message: message.trim(),
+      })
+      return true
     })
-    setSent(attending)
+    if (ok) setSent(attending)
   }
 
   if (sent !== null) {
@@ -335,9 +407,11 @@ function RsvpForm({ list }: { list: GiftList }) {
         <textarea id="rsvp-message" rows={2} value={message} onChange={(e) => setMessage(e.target.value)} maxLength={240} />
       </div>
 
+      <ErrorNote message={saving.error} />
+
       <div className="form__actions form__actions--start">
-        <button type="submit" className="btn btn--primary">
-          {attending ? 'Confirmar presença' : 'Enviar resposta'}
+        <button type="submit" className="btn btn--primary" disabled={saving.pending}>
+          {saving.pending ? 'Enviando…' : attending ? 'Confirmar presença' : 'Enviar resposta'}
         </button>
       </div>
     </form>
@@ -345,9 +419,23 @@ function RsvpForm({ list }: { list: GiftList }) {
 }
 
 export default function PublicList() {
-  const { slug } = useParams()
-  const lists = useLists()
-  const list = lists.find((l) => l.slug === slug)
+  const { slug = '' } = useParams()
+  // A chave remonta a página ao trocar de lista, e cada fonte usa os seus hooks.
+  return slug === DEMO_SLUG ? <DemoPage key={slug} /> : <DbPage key={slug} slug={slug} />
+}
+
+function DemoPage() {
+  return <ListPage source={useDemoSource()} demo />
+}
+
+function DbPage({ slug }: { slug: string }) {
+  return <ListPage source={useDbSource(slug)} />
+}
+
+function ListPage({ source, demo = false }: { source: ListSource; demo?: boolean }) {
+  const { list } = source
+  const { slug = '' } = useParams()
+  const legacy = useLegacyLists().find((l) => l.slug === slug)
   const [filter, setFilter] = useState<Filter>('todos')
   const [sort, setSort] = useState<Sort>('lista')
   const [pickedId, setPickedId] = useState<string | null>(null)
@@ -359,6 +447,46 @@ export default function PublicList() {
     if (sort === 'maior') visible.sort((a, b) => b.price - a.price)
     return visible
   }, [list, filter, sort])
+
+  if (!list && source.loading) {
+    return (
+      <div className="guest">
+        <div className="container">
+          <Loading>Abrindo a lista…</Loading>
+        </div>
+      </div>
+    )
+  }
+
+  if (!list && source.error) {
+    return (
+      <div className="guest">
+        <div className="container">
+          <ErrorNote message={source.error} onRetry={source.reload} />
+        </div>
+      </div>
+    )
+  }
+
+  if (!list && legacy) {
+    return (
+      <div className="guest">
+        <div className="container">
+          <div className="empty">
+            <span className="empty__emoji" aria-hidden="true">📦</span>
+            <h1>Esta lista ainda está só neste navegador</h1>
+            <p>
+              “{legacy.title}” foi criada na versão anterior do site e não foi para o banco de dados, por isso o link
+              dos convidados não abre. Traga a lista para o banco em Minhas listas.
+            </p>
+            <Link to="/minhas-listas" className="btn btn--primary">
+              Ir para Minhas listas
+            </Link>
+          </div>
+        </div>
+      </div>
+    )
+  }
 
   if (!list) {
     return (
@@ -406,6 +534,12 @@ export default function PublicList() {
       </header>
 
       <main className="container guest__main">
+        {demo && (
+          <p className="banner">
+            Esta é uma lista de exemplo: o que você fizer aqui não é gravado.{' '}
+            <Link to="/criar">Criar a minha lista</Link>
+          </p>
+        )}
         {list.description && <p className="guest__description">{list.description}</p>}
 
         <section aria-labelledby="gifts-title">
@@ -459,7 +593,7 @@ export default function PublicList() {
               <h2 id="rsvp-title">Confirme sua presença</h2>
               <p>Ajuda muito na hora de organizar a festa.</p>
             </div>
-            <RsvpForm list={list} />
+            <RsvpForm list={list} onRsvp={source.rsvp} />
           </section>
         )}
       </main>
@@ -472,7 +606,7 @@ export default function PublicList() {
       </footer>
 
       <Modal open={picked !== null} title="Presentear" onClose={() => setPickedId(null)}>
-        {picked && <GiveFlow key={picked.id} list={list} gift={picked} onClose={() => setPickedId(null)} />}
+        {picked && <GiveFlow key={picked.id} gift={picked} onGive={source.give} onClose={() => setPickedId(null)} />}
       </Modal>
     </div>
   )

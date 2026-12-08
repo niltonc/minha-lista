@@ -1,0 +1,188 @@
+# ---------- Dono da lista (precisa estar logado) ----------
+
+# ownerUid é preenchido pelo servidor com o UID de quem chama.
+mutation CreateList(
+  $slug: String!
+  $title: String!
+  $eventType: String!
+  $eventDate: Date
+  $location: String!
+  $description: String!
+  $theme: String!
+) @auth(level: USER_ANON) {
+  giftList_insert(
+    data: {
+      ownerUid_expr: "auth.uid"
+      slug: $slug
+      title: $title
+      eventType: $eventType
+      eventDate: $eventDate
+      location: $location
+      description: $description
+      theme: $theme
+    }
+  )
+}
+
+mutation UpdateList(
+  $id: UUID!
+  $title: String
+  $eventDate: Date
+  $location: String
+  $description: String
+  $theme: String
+  $rsvpEnabled: Boolean
+  $surprise: Boolean
+) @auth(level: USER_ANON) {
+  giftList_updateMany(
+    where: { id: { eq: $id }, ownerUid: { eq_expr: "auth.uid" } }
+    data: {
+      title: $title
+      eventDate: $eventDate
+      location: $location
+      description: $description
+      theme: $theme
+      rsvpEnabled: $rsvpEnabled
+      surprise: $surprise
+    }
+  )
+}
+
+# Apaga a lista e, em cascata, presentes, contribuições e presenças.
+mutation DeleteList($id: UUID!) @auth(level: USER_ANON) {
+  giftList_deleteMany(where: { id: { eq: $id }, ownerUid: { eq_expr: "auth.uid" } })
+}
+
+mutation AddGift(
+  $listId: UUID!
+  $name: String!
+  $emoji: String!
+  $priceCents: Int!
+  $mode: String!
+  $storeUrl: String
+  $imageUrl: String
+  $note: String
+  $position: Int!
+) @auth(level: USER_ANON) @transaction {
+  # Só o dono da lista pode acrescentar presentes.
+  query @redact {
+    giftList(id: $listId)
+    @check(expr: "this != null && this.ownerUid == auth.uid", message: "Esta lista não é sua.")
+    @check(expr: "vars.mode in ['dinheiro', 'vaquinha', 'loja', 'livre'] && vars.priceCents >= 0 && vars.name.size() > 0", message: "Informe um nome e um valor válidos.") {
+      ownerUid
+    }
+  }
+  gift_insert(
+    data: {
+      listId: $listId
+      name: $name
+      emoji: $emoji
+      priceCents: $priceCents
+      mode: $mode
+      storeUrl: $storeUrl
+      imageUrl: $imageUrl
+      note: $note
+      position: $position
+    }
+  )
+}
+
+mutation UpdateGift(
+  $id: UUID!
+  $name: String!
+  $emoji: String!
+  $priceCents: Int!
+  $mode: String!
+  $storeUrl: String
+  $imageUrl: String
+  $note: String
+) @auth(level: USER_ANON) @transaction {
+  # O filtro por dono faz o presente "não existir" para quem não é dono da lista.
+  query @redact {
+    gifts(where: { id: { eq: $id }, list: { ownerUid: { eq_expr: "auth.uid" } } }, limit: 1)
+    @check(expr: "this.size() == 1", message: "Este presente não existe mais.")
+    @check(expr: "vars.mode in ['dinheiro', 'vaquinha', 'loja', 'livre'] && vars.priceCents >= 0 && vars.name.size() > 0", message: "Informe um nome e um valor válidos.") {
+      id
+    }
+  }
+  gift_updateMany(
+    where: { id: { eq: $id }, list: { ownerUid: { eq_expr: "auth.uid" } } }
+    data: {
+      name: $name
+      emoji: $emoji
+      priceCents: $priceCents
+      mode: $mode
+      storeUrl: $storeUrl
+      imageUrl: $imageUrl
+      note: $note
+    }
+  )
+}
+
+mutation DeleteGift($id: UUID!) @auth(level: USER_ANON) {
+  gift_deleteMany(where: { id: { eq: $id }, list: { ownerUid: { eq_expr: "auth.uid" } } })
+}
+
+mutation DeleteRsvp($id: UUID!) @auth(level: USER_ANON) {
+  rsvp_deleteMany(where: { id: { eq: $id }, list: { ownerUid: { eq_expr: "auth.uid" } } })
+}
+
+# ---------- Convidados (sem login) ----------
+
+# Dar um presente ou contribuir com uma vaquinha.
+# As regras são conferidas no servidor, dentro da mesma transação da gravação:
+# um presente comum só pode ser dado uma vez, e a vaquinha não passa da meta.
+mutation AddContribution(
+  $giftId: UUID!
+  $guestName: String!
+  $message: String!
+  $amountCents: Int!
+  $method: String!
+)
+@auth(level: PUBLIC, insecureReason: "Convidados presenteiam sem criar conta; o presente precisa existir e o valor é validado.")
+@transaction {
+  query @redact {
+    gift(id: $giftId)
+    @check(expr: "this != null", message: "Este presente não existe mais.")
+    @check(expr: "vars.guestName.size() > 0 && vars.guestName.size() <= 80 && vars.message.size() <= 500", message: "Informe seu nome.")
+    @check(expr: "vars.method in ['pix', 'cartao', 'loja', 'livre']", message: "Informe a forma de pagamento.")
+    @check(expr: "this.mode == 'vaquinha' || this.taken.size() == 0", message: "Este presente já foi dado por outra pessoa.")
+    @check(expr: "this.mode != 'dinheiro' || vars.amountCents == this.priceCents", message: "O valor não confere com o do presente.")
+    @check(expr: "this.mode in ['dinheiro', 'vaquinha'] || vars.amountCents == 0", message: "O valor não confere com o do presente.")
+    @check(expr: "this.mode != 'vaquinha' || vars.amountCents > 0", message: "Informe um valor maior que zero.")
+    @check(
+      expr: "this.mode != 'vaquinha' || vars.amountCents + (this.totals.size() > 0 && this.totals[0].amountCents_sum != null ? this.totals[0].amountCents_sum : 0) <= this.priceCents"
+      message: "O valor passa do que falta para fechar a vaquinha."
+    ) {
+      mode
+      priceCents
+      taken: contributions_on_gift(limit: 1) {
+        id
+      }
+      totals: contributions_on_gift {
+        amountCents_sum
+      }
+    }
+  }
+  contribution_insert(
+    data: { giftId: $giftId, guestName: $guestName, message: $message, amountCents: $amountCents, method: $method }
+  )
+}
+
+# Confirmar (ou recusar) presença.
+mutation AddRsvp($listId: UUID!, $name: String!, $attending: Boolean!, $companions: Int!, $message: String!)
+@auth(level: PUBLIC, insecureReason: "Convidados confirmam presença sem criar conta; só em listas com a confirmação ligada.")
+@transaction {
+  query @redact {
+    giftList(id: $listId)
+    @check(expr: "this != null && this.rsvpEnabled", message: "Esta lista não aceita confirmações de presença.")
+    @check(expr: "vars.name.size() > 0 && vars.name.size() <= 80 && vars.message.size() <= 500", message: "Informe seu nome.")
+    @check(
+      expr: "vars.companions >= 0 && vars.companions <= 20"
+      message: "Informe até 20 acompanhantes."
+    ) {
+      rsvpEnabled
+    }
+  }
+  rsvp_insert(data: { listId: $listId, name: $name, attending: $attending, companions: $companions, message: $message })
+}

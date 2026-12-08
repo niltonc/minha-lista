@@ -1,11 +1,96 @@
 import type { CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
+import { ErrorNote, Loading } from '../components/Feedback'
+import { useAuth } from '../lib/auth'
 import { eventTypeById, themeById } from '../lib/data'
+import { actions, fetchMyLists, useAction, useQuery } from '../lib/db'
+import { signInWithGoogle, signOut } from '../lib/firebase'
 import { brl, countdownLabel, formatDate } from '../lib/format'
-import { listStats, useLists } from '../lib/store'
+import { listStats } from '../lib/gifts'
+import { forgetLegacyList, useLegacyLists } from '../lib/legacy'
+
+/** Quem está logado e como guardar o acesso às listas. */
+function AccountNote({ hasLists }: { hasLists: boolean }) {
+  const { user } = useAuth()
+  const { run, pending, error } = useAction()
+
+  if (user && !user.isAnonymous) {
+    return (
+      <div className="account">
+        <p>
+          Conectado como <strong>{user.email ?? user.name ?? 'sua conta Google'}</strong>.
+        </p>
+        <button type="button" className="btn btn--ghost btn--small" disabled={pending} onClick={() => run(signOut)}>
+          Sair
+        </button>
+        <ErrorNote message={error} />
+      </div>
+    )
+  }
+
+  return (
+    <div className="account">
+      <p>
+        {hasLists
+          ? 'O acesso a estas listas está ligado a este navegador. Entre com o Google para abri-las em qualquer aparelho e não perder o acesso.'
+          : 'Já criou uma lista em outro aparelho? Entre com o Google para vê-la aqui.'}
+      </p>
+      <button
+        type="button"
+        className="btn btn--ghost btn--small"
+        disabled={pending}
+        onClick={() => run(signInWithGoogle)}
+      >
+        Entrar com Google
+      </button>
+      <ErrorNote message={error} />
+    </div>
+  )
+}
+
+/** Listas da versão anterior, que ficaram só neste navegador e ainda não estão no banco. */
+function LegacyImport() {
+  const legacy = useLegacyLists()
+  const { run, pending, error } = useAction()
+  if (legacy.length === 0) return null
+
+  const titles = legacy.map((l) => `“${l.title}”`).join(', ')
+  const many = legacy.length > 1
+
+  const importAll = () =>
+    run(async () => {
+      // Uma por vez: cada lista só sai do navegador depois de gravada no banco.
+      for (const list of legacy) {
+        await actions.importLegacyList(list)
+        forgetLegacyList(list.id)
+      }
+    })
+
+  return (
+    <div className="banner legacy" role="status">
+      <p>
+        <strong>
+          {many
+            ? `${legacy.length} listas ainda estão só neste navegador`
+            : 'Uma lista ainda está só neste navegador'}
+          :
+        </strong>{' '}
+        {titles}. {many ? 'Elas foram criadas' : 'Ela foi criada'} na versão anterior do site e não{' '}
+        {many ? 'estão' : 'está'} no banco de dados, por isso o link dos convidados não abre.
+      </p>
+      <button type="button" className="btn btn--primary btn--small" disabled={pending} onClick={importAll}>
+        {pending ? 'Trazendo…' : many ? 'Trazer as listas para o banco' : 'Trazer a lista para o banco'}
+      </button>
+      <ErrorNote message={error} />
+    </div>
+  )
+}
 
 export default function MyLists() {
-  const lists = useLists()
+  const { user, ready } = useAuth()
+  const query = useQuery(`my-lists:${user?.uid ?? ''}`, ready && user ? fetchMyLists : null)
+  const lists = query.data ?? []
+  const waiting = !ready || query.loading
 
   return (
     <div className="page">
@@ -19,15 +104,22 @@ export default function MyLists() {
           )}
         </div>
 
-        {lists.length === 0 ? (
-          <div className="empty">
-            <span className="empty__emoji" aria-hidden="true">🎁</span>
-            <h2>Você ainda não tem nenhuma lista</h2>
-            <p>Crie a primeira agora e compartilhe o link com os convidados.</p>
-            <Link to="/criar" className="btn btn--primary btn--large">
-              Criar minha lista
-            </Link>
-          </div>
+        <ErrorNote message={query.error} onRetry={query.reload} />
+        <LegacyImport />
+
+        {waiting ? (
+          <Loading>Carregando suas listas…</Loading>
+        ) : lists.length === 0 ? (
+          !query.error && (
+            <div className="empty">
+              <span className="empty__emoji" aria-hidden="true">🎁</span>
+              <h2>Você ainda não tem nenhuma lista</h2>
+              <p>Crie a primeira agora e compartilhe o link com os convidados.</p>
+              <Link to="/criar" className="btn btn--primary btn--large">
+                Criar minha lista
+              </Link>
+            </div>
+          )
         ) : (
           <ul className="list-cards">
             {lists.map((list) => {
@@ -79,6 +171,8 @@ export default function MyLists() {
             })}
           </ul>
         )}
+
+        {!waiting && <AccountNote hasLists={lists.length > 0} />}
       </div>
     </div>
   )

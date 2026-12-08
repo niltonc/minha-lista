@@ -5,12 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:local": "firebase emulators:exec --only auth,dataconnect --ui \"vite --mode emulador\"",
     "build": "tsc && vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "db:sdk": "firebase dataconnect:sdk:generate",
+    "db:deploy": "firebase deploy --only dataconnect"
   },
   "dependencies": {
     "@fontsource-variable/bricolage-grotesque": "^5.3.1",
     "@fontsource-variable/figtree": "^5.3.1",
+    "firebase": "^12.12.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router-dom": "^7.18.7"
@@ -20,6 +24,7 @@
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",
+    "firebase-tools": "^15.38.1",
     "typescript": "^7.0.2",
     "vite": "^8.4.1"
   }

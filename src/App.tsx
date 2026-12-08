@@ -2,6 +2,7 @@ import { useEffect } from 'react'
 import { BrowserRouter, Outlet, Route, Routes, useLocation } from 'react-router-dom'
 import { Footer } from './components/Footer'
 import { Header } from './components/Header'
+import { AuthProvider } from './lib/auth'
 import CreateList from './pages/CreateList'
 import Landing from './pages/Landing'
 import ManageList from './pages/ManageList'
@@ -36,6 +37,7 @@ function SiteLayout() {
 
 export default function App() {
   return (
+    <AuthProvider>
     <BrowserRouter>
       <ScrollManager />
       <Routes>
@@ -49,5 +51,6 @@ export default function App() {
         <Route path="l/:slug" element={<PublicList />} />
       </Routes>
     </BrowserRouter>
+    </AuthProvider>
   )
 }

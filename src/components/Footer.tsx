@@ -8,8 +8,7 @@ export function Footer() {
         <div>
           <Logo />
           <p className="site-footer__note">
-            Versão de demonstração: as listas ficam salvas neste navegador e os pagamentos são
-            simulados.
+            Os pagamentos são simulados nesta versão: nenhum valor é cobrado.
           </p>
         </div>
         <nav className="site-footer__links" aria-label="Rodapé">

@@ -1,0 +1,120 @@
+# ---------- Dono da lista (precisa estar logado) ----------
+
+# Listas do usuário logado, com o mínimo para os totais de cada cartão.
+query MyLists @auth(level: USER_ANON) {
+  giftLists(where: { ownerUid: { eq_expr: "auth.uid" } }, orderBy: [{ createdAt: DESC }]) {
+    id
+    slug
+    title
+    eventType
+    eventDate
+    location
+    description
+    theme
+    rsvpEnabled
+    surprise
+    createdAt
+    gifts: gifts_on_list(orderBy: [{ position: ASC }, { createdAt: ASC }]) {
+      id
+      name
+      emoji
+      priceCents
+      mode
+      contributions: contributions_on_gift {
+        id
+        amountCents
+      }
+    }
+    rsvps: rsvps_on_list {
+      id
+      attending
+      companions
+    }
+  }
+}
+
+# Painel de uma lista: tudo, inclusive quem deu cada presente e as presenças.
+# O filtro por ownerUid garante que só o dono recebe esses dados.
+query OwnerList($id: UUID!) @auth(level: USER_ANON) {
+  giftLists(where: { id: { eq: $id }, ownerUid: { eq_expr: "auth.uid" } }, limit: 1) {
+    id
+    slug
+    title
+    eventType
+    eventDate
+    location
+    description
+    theme
+    rsvpEnabled
+    surprise
+    createdAt
+    gifts: gifts_on_list(orderBy: [{ position: ASC }, { createdAt: ASC }]) {
+      id
+      name
+      emoji
+      priceCents
+      mode
+      storeUrl
+      imageUrl
+      note
+      position
+      contributions: contributions_on_gift(orderBy: [{ createdAt: ASC }]) {
+        id
+        guestName
+        message
+        amountCents
+        method
+        createdAt
+      }
+    }
+    rsvps: rsvps_on_list(orderBy: [{ createdAt: ASC }]) {
+      id
+      name
+      attending
+      companions
+      message
+      createdAt
+    }
+  }
+}
+
+# Usado ao criar uma lista, para não repetir o link.
+query SlugTaken($slug: String!)
+@auth(level: USER_ANON, insecureReason: "Só informa se um link já está em uso; não devolve dados da lista.") {
+  giftLists(where: { slug: { eq: $slug } }, limit: 1) {
+    id
+  }
+}
+
+# ---------- Convidados (sem login) ----------
+
+# Página pública da lista. De cada contribuição sai só o valor: nomes, recados
+# e presenças nunca são enviados aos convidados.
+query PublicList($slug: String!)
+@auth(level: PUBLIC, insecureReason: "A página da lista é aberta a quem tem o link; não expõe nomes, recados nem presenças.") {
+  giftLists(where: { slug: { eq: $slug } }, limit: 1) {
+    id
+    slug
+    title
+    eventType
+    eventDate
+    location
+    description
+    theme
+    rsvpEnabled
+    gifts: gifts_on_list(orderBy: [{ position: ASC }, { createdAt: ASC }]) {
+      id
+      name
+      emoji
+      priceCents
+      mode
+      storeUrl
+      imageUrl
+      note
+      contributions: contributions_on_gift {
+        id
+        amountCents
+      }
+    }
+  }
+}

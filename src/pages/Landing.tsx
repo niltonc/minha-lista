@@ -1,6 +1,6 @@
 import { Link, useNavigate } from 'react-router-dom'
 import { EVENT_TYPES, FAQ, MODES } from '../lib/data'
-import { actions } from '../lib/store'
+import { DEMO_SLUG } from '../lib/demo'
 
 const STEPS = [
   {
@@ -90,10 +90,7 @@ function HeroPreview() {
 export default function Landing() {
   const navigate = useNavigate()
 
-  function openDemo() {
-    const demo = actions.ensureDemo()
-    navigate(`/l/${demo.slug}`)
-  }
+  const openDemo = () => navigate(`/l/${DEMO_SLUG}`)
 
   return (
     <>

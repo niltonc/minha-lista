@@ -1,12 +1,16 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ErrorNote, Loading } from '../components/Feedback'
 import { GiftForm } from '../components/GiftForm'
 import { GiftThumb } from '../components/GiftThumb'
 import { Modal } from '../components/Modal'
+import { Switch } from '../components/Switch'
 import { ThemePicker } from '../components/ThemePicker'
 import { eventTypeById, modeById, themeById } from '../lib/data'
 import { brl, formatDateTime } from '../lib/format'
-import { actions, giftDone, giftRaised, listStats, useLists } from '../lib/store'
+import { useAuth } from '../lib/auth'
+import { actions, fetchOwnerList, useAction, useQuery } from '../lib/db'
+import { giftDone, giftRaised, listStats } from '../lib/gifts'
 import type { Gift, GiftList } from '../lib/types'
 
 type Tab = 'presentes' | 'presencas' | 'recados' | 'ajustes'
@@ -45,22 +49,25 @@ function ShareBox({ list }: { list: GiftList }) {
           Enviar no WhatsApp
         </a>
       </div>
-      <p className="share__hint">
-        Nesta versão de demonstração a lista fica salva só neste navegador, então o link abre
-        apenas aqui.
-      </p>
     </div>
   )
 }
 
 function GiftsTab({ list }: { list: GiftList }) {
   const [editing, setEditing] = useState<Gift | 'new' | null>(null)
+  const saving = useAction()
+  const removing = useAction()
+
+  function closeForm() {
+    setEditing(null)
+    saving.clearError()
+  }
 
   function remove(gift: Gift) {
     const warning = gift.contributions.length
       ? `"${gift.name}" já recebeu contribuições. Remover mesmo assim?`
       : `Remover "${gift.name}" da lista?`
-    if (window.confirm(warning)) actions.removeGift(list.id, gift.id)
+    if (window.confirm(warning)) removing.run(() => actions.removeGift(gift.id))
   }
 
   return (
@@ -75,6 +82,8 @@ function GiftsTab({ list }: { list: GiftList }) {
           Adicionar presente
         </button>
       </div>
+
+      <ErrorNote message={removing.error} />
 
       {list.gifts.length === 0 ? (
         <div className="empty empty--inline">
@@ -130,17 +139,22 @@ function GiftsTab({ list }: { list: GiftList }) {
       <Modal
         open={editing !== null}
         title={editing === 'new' ? 'Adicionar presente' : 'Editar presente'}
-        onClose={() => setEditing(null)}
+        onClose={closeForm}
       >
         {editing !== null && (
           <GiftForm
             key={editing === 'new' ? 'new' : editing.id}
             initial={editing === 'new' ? undefined : editing}
-            onCancel={() => setEditing(null)}
-            onSubmit={(input) => {
-              if (editing === 'new') actions.addGift(list.id, input)
-              else actions.updateGift(list.id, editing.id, input)
-              setEditing(null)
+            busy={saving.pending}
+            error={saving.error}
+            onCancel={closeForm}
+            onSubmit={async (input) => {
+              const ok = await saving.run(async () => {
+                if (editing === 'new') await actions.addGift(list.id, input, list.gifts.length)
+                else await actions.updateGift(editing.id, input)
+                return true
+              })
+              if (ok) setEditing(null)
             }}
           />
         )}
@@ -149,18 +163,49 @@ function GiftsTab({ list }: { list: GiftList }) {
   )
 }
 
+/** Liga ou desliga o formulário “Confirme sua presença” da página dos convidados. */
+function RsvpSwitch({ list }: { list: GiftList }) {
+  const toggling = useAction()
+  return (
+    <>
+      <Switch
+        checked={list.rsvpEnabled}
+        disabled={toggling.pending}
+        onChange={(rsvpEnabled) => toggling.run(() => actions.updateList(list.id, { rsvpEnabled }))}
+        label="Confirmação de presença"
+        hint={
+          list.rsvpEnabled
+            ? 'A página dos convidados mostra o formulário “Confirme sua presença”.'
+            : 'O formulário “Confirme sua presença” não aparece para os convidados.'
+        }
+      />
+      <ErrorNote message={toggling.error} />
+    </>
+  )
+}
+
 function RsvpTab({ list }: { list: GiftList }) {
-  if (!list.rsvpEnabled) {
-    return (
-      <div className="empty empty--inline">
-        <p>A confirmação de presença está desligada. Ligue em Ajustes para os convidados responderem.</p>
+  return (
+    <>
+      <div className="panel__switch">
+        <RsvpSwitch list={list} />
       </div>
-    )
-  }
+      <RsvpAnswers list={list} />
+    </>
+  )
+}
+
+function RsvpAnswers({ list }: { list: GiftList }) {
+  const removing = useAction()
+
   if (list.rsvps.length === 0) {
     return (
       <div className="empty empty--inline">
-        <p>Ninguém respondeu ainda. As confirmações aparecem aqui assim que chegarem.</p>
+        <p>
+          {list.rsvpEnabled
+            ? 'Ninguém respondeu ainda. As confirmações aparecem aqui assim que chegarem.'
+            : 'Ligue a chave acima para os convidados poderem responder.'}
+        </p>
       </div>
     )
   }
@@ -175,6 +220,7 @@ function RsvpTab({ list }: { list: GiftList }) {
         {yes.length === 1 ? 'resposta' : 'respostas'}; {list.rsvps.length - yes.length} não{' '}
         {list.rsvps.length - yes.length === 1 ? 'vai' : 'vão'}.
       </p>
+      <ErrorNote message={removing.error} />
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -202,7 +248,7 @@ function RsvpTab({ list }: { list: GiftList }) {
                     type="button"
                     className="link-btn link-btn--danger"
                     onClick={() => {
-                      if (window.confirm(`Remover a resposta de ${r.name}?`)) actions.removeRsvp(list.id, r.id)
+                      if (window.confirm(`Remover a resposta de ${r.name}?`)) removing.run(() => actions.removeRsvp(r.id))
                     }}
                   >
                     Remover
@@ -272,29 +318,40 @@ function SettingsTab({ list }: { list: GiftList }) {
   const [description, setDescription] = useState(list.description)
   const [saved, setSaved] = useState(false)
   const [error, setError] = useState('')
+  const saving = useAction()
+  const toggling = useAction()
 
-  function save(e: FormEvent) {
+  async function save(e: FormEvent) {
     e.preventDefault()
     if (!title.trim()) {
       setError('A lista precisa de um nome.')
       return
     }
-    actions.updateList(list.id, {
-      title: title.trim(),
-      date,
-      location: location.trim(),
-      description: description.trim(),
+    const ok = await saving.run(async () => {
+      await actions.updateList(list.id, {
+        title: title.trim(),
+        date,
+        location: location.trim(),
+        description: description.trim(),
+      })
+      return true
     })
+    if (!ok) return
     setSaved(true)
     setTimeout(() => setSaved(false), 2000)
   }
 
-  function remove() {
-    if (window.confirm(`Apagar "${list.title}" com todos os presentes e respostas? Isso não pode ser desfeito.`)) {
-      actions.deleteList(list.id)
-      navigate('/minhas-listas')
-    }
+  async function remove() {
+    if (!window.confirm(`Apagar "${list.title}" com todos os presentes e respostas? Isso não pode ser desfeito.`)) return
+    const ok = await toggling.run(async () => {
+      await actions.deleteList(list.id)
+      return true
+    })
+    if (ok) navigate('/minhas-listas')
   }
+
+  const change = (changes: Parameters<typeof actions.updateList>[1]) =>
+    toggling.run(() => actions.updateList(list.id, changes))
 
   return (
     <div className="settings">
@@ -332,48 +389,37 @@ function SettingsTab({ list }: { list: GiftList }) {
             onChange={(e) => setDescription(e.target.value)}
           />
         </div>
+        <ErrorNote message={saving.error} />
         <div className="form__actions form__actions--start">
-          <button type="submit" className="btn btn--primary">
-            {saved ? 'Alterações salvas' : 'Salvar alterações'}
+          <button type="submit" className="btn btn--primary" disabled={saving.pending}>
+            {saving.pending ? 'Salvando…' : saved ? 'Alterações salvas' : 'Salvar alterações'}
           </button>
         </div>
       </form>
 
+      <ErrorNote message={toggling.error} />
+
       <fieldset className="field">
         <legend>Cor da página</legend>
-        <ThemePicker value={list.theme} onChange={(theme) => actions.updateList(list.id, { theme })} />
+        <ThemePicker value={list.theme} onChange={(theme) => change({ theme })} />
       </fieldset>
 
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={list.rsvpEnabled}
-          onChange={(e) => actions.updateList(list.id, { rsvpEnabled: e.target.checked })}
-        />
-        <span>
-          Confirmação de presença
-          <small>Mostra um formulário na página dos convidados.</small>
-        </span>
-      </label>
+      <RsvpSwitch list={list} />
 
-      <label className="check">
-        <input
-          type="checkbox"
-          checked={list.surprise}
-          onChange={(e) => actions.updateList(list.id, { surprise: e.target.checked })}
-        />
-        <span>
-          Modo surpresa
-          <small>Esconde no painel quem deu cada presente até você revelar.</small>
-        </span>
-      </label>
+      <Switch
+        checked={list.surprise}
+        disabled={toggling.pending}
+        onChange={(surprise) => change({ surprise })}
+        label="Modo surpresa"
+        hint="Esconde no painel quem deu cada presente até você revelar."
+      />
 
       <div className="danger">
         <div>
           <strong>Apagar lista</strong>
           <p>Remove a lista, os presentes e todas as respostas.</p>
         </div>
-        <button type="button" className="btn btn--danger btn--small" onClick={remove}>
+        <button type="button" className="btn btn--danger btn--small" onClick={remove} disabled={toggling.pending}>
           Apagar lista
         </button>
       </div>
@@ -382,10 +428,31 @@ function SettingsTab({ list }: { list: GiftList }) {
 }
 
 export default function ManageList() {
-  const { id } = useParams()
-  const lists = useLists()
-  const list = lists.find((l) => l.id === id)
+  const { id = '' } = useParams()
+  const { user, ready } = useAuth()
+  const query = useQuery(`owner-list:${id}:${user?.uid ?? ''}`, ready && user ? () => fetchOwnerList(id) : null)
+  const list = query.data ?? null
   const [tab, setTab] = useState<Tab>('presentes')
+
+  if (!ready || query.loading) {
+    return (
+      <div className="page">
+        <div className="container">
+          <Loading>Abrindo o painel…</Loading>
+        </div>
+      </div>
+    )
+  }
+
+  if (!list && query.error) {
+    return (
+      <div className="page">
+        <div className="container">
+          <ErrorNote message={query.error} onRetry={query.reload} />
+        </div>
+      </div>
+    )
+  }
 
   if (!list) {
     return (
@@ -394,7 +461,7 @@ export default function ManageList() {
           <div className="empty">
             <span className="empty__emoji" aria-hidden="true">🔎</span>
             <h1>Lista não encontrada</h1>
-            <p>Ela pode ter sido apagada ou criada em outro navegador.</p>
+            <p>Ela pode ter sido apagada, ou pertence a outra conta. Entre com a conta que criou a lista.</p>
             <Link to="/minhas-listas" className="btn btn--primary">
               Ver minhas listas
             </Link>
