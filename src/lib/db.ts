@@ -312,6 +312,8 @@ export function errorMessage(err: unknown): string {
   if (code === 'auth/popup-closed-by-user' || code === 'auth/cancelled-popup-request') return 'O login foi cancelado.'
   if (code === 'auth/operation-not-allowed' || code === 'auth/admin-restricted-operation' || code === 'auth/configuration-not-found')
     return 'Este tipo de login ainda não está ativado no console do Firebase (Authentication → Método de login).'
+  if (code === 'auth/unauthorized-domain')
+    return `O endereço ${window.location.hostname} ainda não está autorizado para login. Adicione-o no console do Firebase, em Authentication → Configurações → Domínios autorizados.`
   if (code.startsWith('auth/')) return `Não foi possível entrar (${code.slice(5)}).`
   if (/unauthenticated|unauthorized/i.test(raw + code)) return 'Você precisa entrar para fazer isso.'
   if (/Failed to fetch|NetworkError|network/i.test(raw)) return 'Sem conexão com o banco de dados. Tente de novo.'
