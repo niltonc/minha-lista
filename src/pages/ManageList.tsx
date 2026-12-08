@@ -1,5 +1,7 @@
 import { useState, type CSSProperties, type FormEvent } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { ConfirmDialog } from '../components/ConfirmDialog'
+import { DeleteListDialog } from '../components/DeleteListDialog'
 import { ErrorNote, Loading } from '../components/Feedback'
 import { GiftForm } from '../components/GiftForm'
 import { GiftThumb } from '../components/GiftThumb'
@@ -63,11 +65,20 @@ function GiftsTab({ list }: { list: GiftList }) {
     saving.clearError()
   }
 
-  function remove(gift: Gift) {
-    const warning = gift.contributions.length
-      ? `"${gift.name}" já recebeu contribuições. Remover mesmo assim?`
-      : `Remover "${gift.name}" da lista?`
-    if (window.confirm(warning)) removing.run(() => actions.removeGift(gift.id))
+  const [removingGift, setRemovingGift] = useState<Gift | null>(null)
+
+  function closeRemove() {
+    setRemovingGift(null)
+    removing.clearError()
+  }
+
+  async function confirmRemove() {
+    if (!removingGift) return
+    const ok = await removing.run(async () => {
+      await actions.removeGift(removingGift.id)
+      return true
+    })
+    if (ok) setRemovingGift(null)
   }
 
   return (
@@ -82,8 +93,6 @@ function GiftsTab({ list }: { list: GiftList }) {
           Adicionar presente
         </button>
       </div>
-
-      <ErrorNote message={removing.error} />
 
       {list.gifts.length === 0 ? (
         <div className="empty empty--inline">
@@ -126,7 +135,7 @@ function GiftsTab({ list }: { list: GiftList }) {
                   <button type="button" className="link-btn" onClick={() => setEditing(gift)}>
                     Editar
                   </button>
-                  <button type="button" className="link-btn link-btn--danger" onClick={() => remove(gift)}>
+                  <button type="button" className="link-btn link-btn--danger" onClick={() => setRemovingGift(gift)}>
                     Remover
                   </button>
                 </div>
@@ -159,6 +168,20 @@ function GiftsTab({ list }: { list: GiftList }) {
           />
         )}
       </Modal>
+
+      <ConfirmDialog
+        open={removingGift !== null}
+        title="Remover presente"
+        confirmLabel="Remover presente"
+        busy={removing.pending}
+        error={removing.error}
+        onConfirm={confirmRemove}
+        onCancel={closeRemove}
+      >
+        {removingGift?.contributions.length
+          ? `“${removingGift.name}” já recebeu contribuições. Ao remover, elas também saem da lista.`
+          : `“${removingGift?.name}” sai da lista e os convidados deixam de ver este presente.`}
+      </ConfirmDialog>
     </>
   )
 }
@@ -197,6 +220,16 @@ function RsvpTab({ list }: { list: GiftList }) {
 
 function RsvpAnswers({ list }: { list: GiftList }) {
   const removing = useAction()
+  const [removingRsvp, setRemovingRsvp] = useState<GiftList['rsvps'][number] | null>(null)
+
+  async function confirmRemove() {
+    if (!removingRsvp) return
+    const ok = await removing.run(async () => {
+      await actions.removeRsvp(removingRsvp.id)
+      return true
+    })
+    if (ok) setRemovingRsvp(null)
+  }
 
   if (list.rsvps.length === 0) {
     return (
@@ -220,7 +253,6 @@ function RsvpAnswers({ list }: { list: GiftList }) {
         {yes.length === 1 ? 'resposta' : 'respostas'}; {list.rsvps.length - yes.length} não{' '}
         {list.rsvps.length - yes.length === 1 ? 'vai' : 'vão'}.
       </p>
-      <ErrorNote message={removing.error} />
       <div className="table-wrap">
         <table className="table">
           <thead>
@@ -247,9 +279,7 @@ function RsvpAnswers({ list }: { list: GiftList }) {
                   <button
                     type="button"
                     className="link-btn link-btn--danger"
-                    onClick={() => {
-                      if (window.confirm(`Remover a resposta de ${r.name}?`)) removing.run(() => actions.removeRsvp(r.id))
-                    }}
+                    onClick={() => setRemovingRsvp(r)}
                   >
                     Remover
                   </button>
@@ -259,6 +289,21 @@ function RsvpAnswers({ list }: { list: GiftList }) {
           </tbody>
         </table>
       </div>
+
+      <ConfirmDialog
+        open={removingRsvp !== null}
+        title="Remover resposta"
+        confirmLabel="Remover resposta"
+        busy={removing.pending}
+        error={removing.error}
+        onConfirm={confirmRemove}
+        onCancel={() => {
+          setRemovingRsvp(null)
+          removing.clearError()
+        }}
+      >
+        A resposta de {removingRsvp?.name} sai da lista de presenças.
+      </ConfirmDialog>
     </>
   )
 }
@@ -341,9 +386,11 @@ function SettingsTab({ list }: { list: GiftList }) {
     setTimeout(() => setSaved(false), 2000)
   }
 
+  const [confirmingDelete, setConfirmingDelete] = useState(false)
+  const deleting = useAction()
+
   async function remove() {
-    if (!window.confirm(`Apagar "${list.title}" com todos os presentes e respostas? Isso não pode ser desfeito.`)) return
-    const ok = await toggling.run(async () => {
+    const ok = await deleting.run(async () => {
       await actions.deleteList(list.id)
       return true
     })
@@ -419,10 +466,21 @@ function SettingsTab({ list }: { list: GiftList }) {
           <strong>Apagar lista</strong>
           <p>Remove a lista, os presentes e todas as respostas.</p>
         </div>
-        <button type="button" className="btn btn--danger btn--small" onClick={remove} disabled={toggling.pending}>
+        <button type="button" className="btn btn--danger btn--small" onClick={() => setConfirmingDelete(true)}>
           Apagar lista
         </button>
       </div>
+
+      <DeleteListDialog
+        list={confirmingDelete ? list : null}
+        busy={deleting.pending}
+        error={deleting.error}
+        onConfirm={remove}
+        onCancel={() => {
+          setConfirmingDelete(false)
+          deleting.clearError()
+        }}
+      />
     </div>
   )
 }

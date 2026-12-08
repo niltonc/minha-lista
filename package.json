@@ -9,7 +9,8 @@
   "scripts": {
     "dev": "vite",
     "dev:local": "firebase emulators:exec --only auth,dataconnect --ui \"vite --mode emulador\"",
-    "build": "tsc && vite build",
+    "build": "tsc -p tsconfig.api.json && tsc && vite build",
+    "build:api": "tsc -p tsconfig.api.json",
     "preview": "vite preview",
     "db:sdk": "firebase dataconnect:sdk:generate",
     "db:deploy": "firebase deploy --only dataconnect"

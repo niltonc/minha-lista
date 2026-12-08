@@ -31,4 +31,7 @@ Para ligar ao projeto `minha-lista-9115f`:
 - No console do Firebase, em Authentication → Configurações → Domínios autorizados, adicione o domínio do site
   para o "Entrar com Google" funcionar.
 - `vercel.json` faz os endereços `/l/...` e `/painel/...` abrirem direto.
-- O preenchimento automático pelo link do produto ainda só funciona com `yarn dev`.
+- O preenchimento automático pelo link do produto roda na função `api/link-preview.js`.
+  Ela usa `api/_lib/linkPreview.js`, que é gerado de `server/linkPreview.ts` por `yarn build:api`
+  (o `yarn build` já faz isso). Depois de mexer no `.ts`, gere de novo e faça o commit do arquivo gerado.
+# minha-lista

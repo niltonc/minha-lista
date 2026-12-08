@@ -1,5 +1,6 @@
-import type { CSSProperties } from 'react'
+import { useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
+import { DeleteListDialog } from '../components/DeleteListDialog'
 import { ErrorNote, Loading } from '../components/Feedback'
 import { useAuth } from '../lib/auth'
 import { eventTypeById, themeById } from '../lib/data'
@@ -8,6 +9,7 @@ import { signInWithGoogle, signOut } from '../lib/firebase'
 import { brl, countdownLabel, formatDate } from '../lib/format'
 import { listStats } from '../lib/gifts'
 import { forgetLegacyList, useLegacyLists } from '../lib/legacy'
+import type { GiftList } from '../lib/types'
 
 /** Quem está logado e como guardar o acesso às listas. */
 function AccountNote({ hasLists }: { hasLists: boolean }) {
@@ -91,6 +93,17 @@ export default function MyLists() {
   const query = useQuery(`my-lists:${user?.uid ?? ''}`, ready && user ? fetchMyLists : null)
   const lists = query.data ?? []
   const waiting = !ready || query.loading
+  const [deleting, setDeleting] = useState<GiftList | null>(null)
+  const deletion = useAction()
+
+  async function confirmDelete() {
+    if (!deleting) return
+    const ok = await deletion.run(async () => {
+      await actions.deleteList(deleting.id)
+      return true
+    })
+    if (ok) setDeleting(null)
+  }
 
   return (
     <div className="page">
@@ -165,12 +178,26 @@ export default function MyLists() {
                     <Link to={`/l/${list.slug}`} className="btn btn--ghost btn--small">
                       Ver como convidado
                     </Link>
+                    <button type="button" className="link-btn link-btn--danger list-card__delete" onClick={() => setDeleting(list)}>
+                      Apagar lista
+                    </button>
                   </div>
                 </li>
               )
             })}
           </ul>
         )}
+
+        <DeleteListDialog
+          list={deleting}
+          busy={deletion.pending}
+          error={deletion.error}
+          onConfirm={confirmDelete}
+          onCancel={() => {
+            setDeleting(null)
+            deletion.clearError()
+          }}
+        />
 
         {!waiting && <AccountNote hasLists={lists.length > 0} />}
       </div>

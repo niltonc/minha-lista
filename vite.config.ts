@@ -6,9 +6,8 @@ import { LinkPreviewError, fetchLinkPreview } from "./server/linkPreview.ts";
 /**
  * GET /api/link-preview?url=… → { name, imageUrl, price, currency, site }
  *
- * Funciona em `npm run dev` e `npm run preview`. Em uma hospedagem só de
- * arquivos estáticos, publique a mesma função (server/linkPreview.ts) como
- * rota de API ou função serverless neste mesmo caminho.
+ * Atende a rota em `yarn dev` e `yarn preview`. No site publicado (Vercel),
+ * quem atende o mesmo caminho é api/link-preview.js.
  */
 function linkPreviewApi(): Plugin {
   async function handler(req: IncomingMessage, res: ServerResponse) {

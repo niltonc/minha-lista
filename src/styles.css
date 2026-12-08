@@ -1500,8 +1500,22 @@ input[aria-invalid='true'] {
 .list-card__actions {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
   margin-top: auto;
+}
+
+.list-card__delete {
+  margin-left: auto;
+}
+
+.confirm {
+  display: grid;
+  gap: 18px;
+}
+
+.confirm p {
+  margin: 0;
 }
 
 /* Painel da lista */
