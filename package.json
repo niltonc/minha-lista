@@ -3,6 +3,9 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
+  "engines": {
+    "node": "22.x"
+  },
   "scripts": {
     "dev": "vite",
     "dev:local": "firebase emulators:exec --only auth,dataconnect --ui \"vite --mode emulador\"",

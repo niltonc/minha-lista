@@ -22,3 +22,13 @@ Para ligar ao projeto `minha-lista-9115f`:
 4. Confira em `dataconnect/dataconnect.yaml` o serviço, a região e a instância do Cloud SQL
    (`npx firebase dataconnect:services:list`).
 5. `yarn db:deploy` publica o esquema e o conector.
+
+## Publicar o site (Vercel)
+
+- O build usa Node 22 (`engines` no `package.json`); o `firebase-tools` não instala em versões mais novas.
+- Em Settings → Environment Variables, cadastre as quatro variáveis `VITE_FIREBASE_*` do seu `.env.local`.
+  Sem elas o site abre, mas avisa que o Firebase não está configurado.
+- No console do Firebase, em Authentication → Configurações → Domínios autorizados, adicione o domínio do site
+  para o "Entrar com Google" funcionar.
+- `vercel.json` faz os endereços `/l/...` e `/painel/...` abrirem direto.
+- O preenchimento automático pelo link do produto ainda só funciona com `yarn dev`.
