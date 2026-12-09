@@ -16,6 +16,10 @@ type GiftList @table(name: "gift_lists") {
   rsvpEnabled: Boolean! @default(value: true)
   # Modo surpresa: o painel esconde quem deu cada presente até o dono revelar.
   surprise: Boolean! @default(value: false)
+  # Pix de quem recebe: os convidados pagam direto para esta chave (QR code / copia e cola).
+  pixKey: String
+  pixName: String
+  pixCity: String
   createdAt: Timestamp! @default(expr: "request.time")
 }
 

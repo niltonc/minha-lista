@@ -47,6 +47,10 @@ function buildDemoList(): GiftList {
     theme: 'framboesa',
     rsvpEnabled: true,
     surprise: false,
+    // Chave do exemplo do manual do Pix (Banco Central): não pertence a ninguém.
+    pixKey: '123e4567-e12b-12d1-a456-426655440000',
+    pixName: 'Bia e Caio',
+    pixCity: 'Sao Paulo',
     gifts,
     rsvps: [],
     createdAt: now,

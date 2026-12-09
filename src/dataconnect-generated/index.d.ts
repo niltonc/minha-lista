@@ -147,6 +147,9 @@ export interface OwnerListData {
     theme: string;
     rsvpEnabled: boolean;
     surprise: boolean;
+    pixKey?: string | null;
+    pixName?: string | null;
+    pixCity?: string | null;
     createdAt: TimestampString;
     gifts: ({
       id: UUIDString;
@@ -193,6 +196,9 @@ export interface PublicListData {
     description: string;
     theme: string;
     rsvpEnabled: boolean;
+    pixKey?: string | null;
+    pixName?: string | null;
+    pixCity?: string | null;
     gifts: ({
       id: UUIDString;
       name: string;
@@ -257,6 +263,9 @@ export interface UpdateListVariables {
   theme?: string | null;
   rsvpEnabled?: boolean | null;
   surprise?: boolean | null;
+  pixKey?: string | null;
+  pixName?: string | null;
+  pixCity?: string | null;
 }
 
 interface CreateListRef {

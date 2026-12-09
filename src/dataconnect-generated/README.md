@@ -241,6 +241,9 @@ export interface OwnerListData {
     theme: string;
     rsvpEnabled: boolean;
     surprise: boolean;
+    pixKey?: string | null;
+    pixName?: string | null;
+    pixCity?: string | null;
     createdAt: TimestampString;
     gifts: ({
       id: UUIDString;
@@ -499,6 +502,9 @@ export interface PublicListData {
     description: string;
     theme: string;
     rsvpEnabled: boolean;
+    pixKey?: string | null;
+    pixName?: string | null;
+    pixCity?: string | null;
     gifts: ({
       id: UUIDString;
       name: string;
@@ -763,6 +769,9 @@ export interface UpdateListVariables {
   theme?: string | null;
   rsvpEnabled?: boolean | null;
   surprise?: boolean | null;
+  pixKey?: string | null;
+  pixName?: string | null;
+  pixCity?: string | null;
 }
 ```
 ### Return Type
@@ -790,13 +799,16 @@ const updateListVars: UpdateListVariables = {
   theme: ..., // optional
   rsvpEnabled: ..., // optional
   surprise: ..., // optional
+  pixKey: ..., // optional
+  pixName: ..., // optional
+  pixCity: ..., // optional
 };
 
 // Call the `updateList()` function to execute the mutation.
 // You can use the `await` keyword to wait for the promise to resolve.
 const { data } = await updateList(updateListVars);
 // Variables can be defined inline as well.
-const { data } = await updateList({ id: ..., title: ..., eventDate: ..., location: ..., description: ..., theme: ..., rsvpEnabled: ..., surprise: ..., });
+const { data } = await updateList({ id: ..., title: ..., eventDate: ..., location: ..., description: ..., theme: ..., rsvpEnabled: ..., surprise: ..., pixKey: ..., pixName: ..., pixCity: ..., });
 
 // You can also pass in a `DataConnect` instance to the action shortcut function.
 const dataConnect = getDataConnect(connectorConfig);
@@ -827,12 +839,15 @@ const updateListVars: UpdateListVariables = {
   theme: ..., // optional
   rsvpEnabled: ..., // optional
   surprise: ..., // optional
+  pixKey: ..., // optional
+  pixName: ..., // optional
+  pixCity: ..., // optional
 };
 
 // Call the `updateListRef()` function to get a reference to the mutation.
 const ref = updateListRef(updateListVars);
 // Variables can be defined inline as well.
-const ref = updateListRef({ id: ..., title: ..., eventDate: ..., location: ..., description: ..., theme: ..., rsvpEnabled: ..., surprise: ..., });
+const ref = updateListRef({ id: ..., title: ..., eventDate: ..., location: ..., description: ..., theme: ..., rsvpEnabled: ..., surprise: ..., pixKey: ..., pixName: ..., pixCity: ..., });
 
 // You can also pass in a `DataConnect` instance to the `MutationRef` function.
 const dataConnect = getDataConnect(connectorConfig);

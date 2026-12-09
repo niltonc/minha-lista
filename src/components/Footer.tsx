@@ -8,7 +8,7 @@ export function Footer() {
         <div>
           <Logo />
           <p className="site-footer__note">
-            Os pagamentos são simulados nesta versão: nenhum valor é cobrado.
+            Quando a lista tem chave Pix, o pagamento vai direto para quem a criou: o site não recebe nem confere o dinheiro. O cartão ainda é simulado.
           </p>
         </div>
         <nav className="site-footer__links" aria-label="Rodapé">

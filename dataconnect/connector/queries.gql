@@ -47,6 +47,9 @@ query OwnerList($id: UUID!) @auth(level: USER_ANON) {
     theme
     rsvpEnabled
     surprise
+    pixKey
+    pixName
+    pixCity
     createdAt
     gifts: gifts_on_list(orderBy: [{ position: ASC }, { createdAt: ASC }]) {
       id
@@ -102,6 +105,10 @@ query PublicList($slug: String!)
     description
     theme
     rsvpEnabled
+    # A chave Pix é pública de propósito: é para onde os convidados mandam o dinheiro.
+    pixKey
+    pixName
+    pixCity
     gifts: gifts_on_list(orderBy: [{ position: ASC }, { createdAt: ASC }]) {
       id
       name

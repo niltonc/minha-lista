@@ -6,6 +6,7 @@ import { ErrorNote, Loading } from '../components/Feedback'
 import { GiftForm } from '../components/GiftForm'
 import { GiftThumb } from '../components/GiftThumb'
 import { Modal } from '../components/Modal'
+import { PixSettings } from '../components/PixSettings'
 import { Switch } from '../components/Switch'
 import { ThemePicker } from '../components/ThemePicker'
 import { eventTypeById, modeById, themeById } from '../lib/data'
@@ -443,6 +444,8 @@ function SettingsTab({ list }: { list: GiftList }) {
           </button>
         </div>
       </form>
+
+      <PixSettings key={list.pixKey} list={list} />
 
       <ErrorNote message={toggling.error} />
 

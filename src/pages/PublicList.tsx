@@ -4,6 +4,7 @@ import { ErrorNote, Loading } from '../components/Feedback'
 import { GiftThumb } from '../components/GiftThumb'
 import { Logo } from '../components/Logo'
 import { Modal } from '../components/Modal'
+import { PixPayment } from '../components/PixPayment'
 import { eventTypeById, modeById, themeById } from '../lib/data'
 import { brl, countdownLabel, formatDate, parsePrice, priceToInput } from '../lib/format'
 import { actions, fetchPublicList, useAction, useQuery } from '../lib/db'
@@ -101,7 +102,19 @@ function GiftCard({ gift, onPick }: { gift: Gift; onPick: () => void }) {
   )
 }
 
-function GiveFlow({ gift, onGive, onClose }: { gift: Gift; onGive: ListSource['give']; onClose: () => void }) {
+function GiveFlow({
+  gift,
+  list,
+  demo,
+  onGive,
+  onClose,
+}: {
+  gift: Gift
+  list: GiftList
+  demo: boolean
+  onGive: ListSource['give']
+  onClose: () => void
+}) {
   const remaining = giftRemaining(gift)
   const [name, setName] = useState('')
   const [message, setMessage] = useState('')
@@ -127,6 +140,10 @@ function GiveFlow({ gift, onGive, onClose }: { gift: Gift; onGive: ListSource['g
   }
 
   const paid = gift.mode === 'dinheiro' || gift.mode === 'vaquinha'
+  // Com chave cadastrada, o Pix é de verdade: o convidado paga pelo app do banco.
+  const realPix = paid && method === 'pix' && !!list.pixKey
+  const typed = gift.mode === 'vaquinha' ? parsePrice(amount) : gift.price
+  const pixAmount = !Number.isNaN(typed) && typed > 0 && typed <= remaining + 0.001 ? typed : null
   const quick = [50, 100, 200].filter((v) => v < remaining)
 
   async function submit(e: FormEvent) {
@@ -292,9 +309,22 @@ function GiveFlow({ gift, onGive, onClose }: { gift: Gift; onGive: ListSource['g
               <span className="choice__box">Cartão de crédito</span>
             </label>
           </div>
-          <p className="field__hint">
-            Pagamento simulado: nesta demonstração nenhum valor é cobrado.
-          </p>
+          {realPix ? (
+            <PixPayment
+              pixKey={list.pixKey}
+              name={list.pixName}
+              city={list.pixCity}
+              amount={pixAmount}
+              description={gift.name}
+              demo={demo}
+            />
+          ) : (
+            <p className="field__hint">
+              {method === 'pix'
+                ? 'Pix simulado: quem fez a lista ainda não cadastrou uma chave, então nenhum valor é cobrado.'
+                : 'Pagamento com cartão simulado: nenhum valor é cobrado.'}
+            </p>
+          )}
         </fieldset>
       )}
 
@@ -306,8 +336,9 @@ function GiveFlow({ gift, onGive, onClose }: { gift: Gift; onGive: ListSource['g
         </button>
         <button type="submit" className="btn btn--primary" disabled={saving.pending}>
           {saving.pending && 'Enviando… '}
-          {gift.mode === 'dinheiro' && `Pagar ${brl(gift.price)}`}
-          {gift.mode === 'vaquinha' && 'Contribuir'}
+          {realPix && 'Já fiz o Pix'}
+          {!realPix && gift.mode === 'dinheiro' && `Pagar ${brl(gift.price)}`}
+          {!realPix && gift.mode === 'vaquinha' && 'Contribuir'}
           {gift.mode === 'loja' && 'Já comprei este presente'}
           {gift.mode === 'livre' && 'Vou dar este presente'}
         </button>
@@ -606,7 +637,16 @@ function ListPage({ source, demo = false }: { source: ListSource; demo?: boolean
       </footer>
 
       <Modal open={picked !== null} title="Presentear" onClose={() => setPickedId(null)}>
-        {picked && <GiveFlow key={picked.id} gift={picked} onGive={source.give} onClose={() => setPickedId(null)} />}
+        {picked && (
+          <GiveFlow
+            key={picked.id}
+            gift={picked}
+            list={list}
+            demo={demo}
+            onGive={source.give}
+            onClose={() => setPickedId(null)}
+          />
+        )}
       </Modal>
     </div>
   )

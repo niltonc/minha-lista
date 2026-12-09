@@ -58,6 +58,9 @@ interface ListRow {
   theme: string
   rsvpEnabled: boolean
   surprise?: boolean
+  pixKey?: string | null
+  pixName?: string | null
+  pixCity?: string | null
   createdAt?: string
   gifts: GiftRow[]
   rsvps?: RsvpRow[]
@@ -104,6 +107,9 @@ const toList = (l: ListRow): GiftList => ({
   theme: l.theme as ThemeKey,
   rsvpEnabled: l.rsvpEnabled,
   surprise: l.surprise ?? false,
+  pixKey: l.pixKey ?? '',
+  pixName: l.pixName ?? '',
+  pixCity: l.pixCity ?? '',
   gifts: l.gifts.map(toGift),
   rsvps: (l.rsvps ?? []).map(toRsvp),
   createdAt: l.createdAt ?? '',
@@ -139,7 +145,10 @@ export type NewList = Pick<
 export type GiftInput = Omit<Gift, 'id' | 'contributions'>
 
 export type ListChanges = Partial<
-  Pick<GiftList, 'title' | 'date' | 'location' | 'description' | 'theme' | 'rsvpEnabled' | 'surprise'>
+  Pick<
+    GiftList,
+    'title' | 'date' | 'location' | 'description' | 'theme' | 'rsvpEnabled' | 'surprise' | 'pixKey' | 'pixName' | 'pixCity'
+  >
 >
 
 async function freeSlug(title: string, preferred = ''): Promise<string> {
@@ -243,12 +252,16 @@ export const actions = {
 
   async updateList(listId: string, changes: ListChanges) {
     await ensureUser()
-    const { date, ...rest } = changes
+    const { date, pixKey, pixName, pixCity, ...rest } = changes
+    // Campo ausente não é alterado; null apaga o valor guardado.
+    const clearable = (value: string | undefined) => (value === undefined ? undefined : value || null)
     await sdk.updateList(getDb(), {
       id: listId,
       ...rest,
-      // Campo ausente não é alterado; null apaga a data.
       ...(date !== undefined ? { eventDate: date || null } : {}),
+      ...(pixKey !== undefined ? { pixKey: clearable(pixKey) } : {}),
+      ...(pixName !== undefined ? { pixName: clearable(pixName) } : {}),
+      ...(pixCity !== undefined ? { pixCity: clearable(pixCity) } : {}),
     })
     invalidate()
   },

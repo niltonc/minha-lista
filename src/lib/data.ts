@@ -163,6 +163,10 @@ export const FAQ = [
     a: 'Pode. Cada presente é independente: um pode levar para uma loja, outro pode ser recebido em dinheiro e outro pode ser uma vaquinha, tudo na mesma lista.',
   },
   {
+    q: 'Como recebo o dinheiro dos presentes?',
+    a: 'Cadastre sua chave Pix nos ajustes da lista. Quem escolher Pix vê um QR code com o valor certo e paga direto para a sua conta: o site não recebe nem guarda o dinheiro, então confira os pagamentos no extrato do seu banco.',
+  },
+  {
     q: 'O convidado precisa criar conta?',
     a: 'Não. Quem recebe o link escolhe o presente, informa o nome e, se quiser, deixa um recado.',
   },

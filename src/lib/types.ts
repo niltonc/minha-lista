@@ -49,6 +49,11 @@ export interface GiftList {
   rsvpEnabled: boolean
   /** Modo surpresa: esconde no painel quem deu cada presente. */
   surprise: boolean
+  /** Chave Pix de quem recebe, já padronizada; vazia quando não há Pix. */
+  pixKey: string
+  /** Nome e cidade de quem recebe, mostrados no app do banco ao pagar. */
+  pixName: string
+  pixCity: string
   gifts: Gift[]
   rsvps: Rsvp[]
   createdAt: string
